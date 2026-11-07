@@ -16,9 +16,6 @@ cat <<'EOF'
  /$$  \ $$| $$  | $$| $$  | $$         | $$| $$      /$$__  $$| $$      | $$_____/
 |  $$$$$$/|  $$$$$$/| $$$$$$$/         | $$| $$     |  $$$$$$$|  $$$$$$$|  $$$$$$$
  \______/  \______/ |_______/          |__/|__/      \_______/ \_______/ \_______/
-
-
-
 EOF
     echo -e "${yellow}+----------------------------------------+${reset}"
 }
@@ -40,46 +37,48 @@ main() {
         exit 1
     fi
 
-    echo -e "${yellow}Running httpx...${reset}"
+    echo -e "${yellow}Running httpx (ONLY 202 & 403)...${reset}"
 
-    # ===== CLEAN, RELIABLE, NOTHING MISSED =====
     cat "$input_file" | httpx \
+        -silent \
         -follow-redirects \
-        -random-agent \
-        -probe-all-ips \
         -timeout 10 \
-        -threads 200 \
+        -retries 2 \
         -status-code \
+        -mc 200,403 \
         -title \
         -tech-detect \
-        -mc 200,403 \
         -ports 80,443,8080,8000,8443 \
         | tee "$unfiltered"
 
     echo -e "${yellow}Extracting clean URLs...${reset}"
 
-    # Only take first column
+    # Extract URL only
     awk '{print $1}' "$unfiltered" > "$alive.tmp"
 
-    # Prefer HTTPS over HTTP
+    # Prefer HTTPS over HTTP (dedup)
     awk -F/ '
     {
         scheme=$1
         sub(/:$/, "", scheme)
         domain=$3
+
         if (seen[domain] == "https") next
         if (scheme == "https") seen[domain] = "https"
         else if (!seen[domain]) seen[domain] = "http"
+
         urls[domain] = scheme "://" domain
     }
-    END { for (d in urls) print urls[d] }
+    END {
+        for (d in urls) print urls[d]
+    }
     ' "$alive.tmp" > "$alive"
 
     rm "$alive.tmp"
 
-    echo -e "${yellow}Done.$reset"
-    echo -e "${yellow}Full:   $unfiltered${reset}"
-    echo -e "${yellow}Alive:  $alive${reset}"
+    echo -e "${yellow}Done.${reset}"
+    echo -e "${yellow}Full output:  $unfiltered${reset}"
+    echo -e "${yellow}Alive URLs:  $alive${reset}"
 }
 
 main
