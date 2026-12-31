@@ -9,14 +9,15 @@
 |  $$$$$$/|  $$$$$$/| $$$$$$$/         | $$| $$     |  $$$$$$$|  $$$$$$$|  $$$$$$$
  \______/  \______/ |_______/          |__/|__/      \_______/ \_______/ \_______/
 </span>
-</pre>                                                                                
+</pre>
+
 # 🔍 Sub Trace
 
 A **fast, clean, and reliable penetration testing automation tool** for **subdomain enumeration** and **alive host discovery**, built for bug bounty hunters, red teamers, and cybersecurity students.
 
-Sub Trace combines multiple industry‑standard tools into a **single, interactive workflow**, producing **deduplicated, DNS‑resolved subdomains** and **clean, HTTPS‑preferred alive URLs** — ready for further exploitation.
+Sub Trace combines multiple industry-standard tools into a **single, interactive workflow** — passive, active, or both — producing **deduplicated subdomains** and **clean, HTTPS-preferred alive URLs**, ready for further testing.
 
-> ⚡ Built with simplicity, speed, and real‑world recon in mind.
+> ⚡ Built with simplicity, speed, and real-world recon in mind.
 
 ---
 
@@ -24,23 +25,26 @@ Sub Trace combines multiple industry‑standard tools into a **single, interacti
 
 ### 🧭 Subdomain Enumeration (`subs.sh`)
 
-* Enumerates subdomains using **multiple trusted sources**
+* **4 modes:**
+  * `1` → Passive only (third-party data, zero packets to the target)
+  * `2` → Active only
+  * `3` → Passive + Active
+  * `4` → Passive + Active + Naabu port scan (only mode that port-scans)
+* **Passive sources:** subfinder, assetfinder, findomain, github-subdomains, crt.sh, Wayback CDX, amass, gau
+* **Active stages:** wildcard DNS detection, DNS record mining, AXFR, NSEC walking, puredns + massdns bruteforce, ASN + reverse DNS, cloud bucket enumeration, alterx + dnsx permutations, recursive bruteforce, csprecon
+* **Parallel:** 5 tools at once, next starts when one finishes (`MAX_JOBS=3 ./subs.sh` to change)
+* **No data loss:** every tool writes its own file under `temp/`, then everything merges into `subs.txt`
+* **Clean output:** lowercase, wildcards/junk/out-of-scope names filtered, automatic deduplication
+* **Verbose:** shows each command + per-tool logs and errors (`VERBOSE=0 ./subs.sh` for quiet)
 * Supports **single domain** and **multiple domain list** modes
-* Automatic **deduplication**
-* **DNS resolution** to filter only valid domains
-* Organized output per project
+* Missing tool / wordlist / API key = skipped with a message, never a crash
+* Bruteforce wordlist menu: 5,000 FAST / 20,000 MEDIUM / 110,000 SLOW
 
 ### 🌐 Alive Host Detection (`alive.sh`)
 
-* Probes subdomains using **httpx**
-* Detects:
-
-  * HTTP status codes
-  * Page titles
-  * Technologies
-* Scans multiple ports:
-
-  * `80, 443, 8080, 8000, 8443`
+* Probes subdomains using **httpx** (JSON + jq, ports preserved)
+* Detects HTTP status codes (`200, 403`), page titles, and technologies
+* Scans multiple ports: `80, 443, 8080, 8000, 8443`
 * Automatically **prefers HTTPS over HTTP**
 * Produces a **clean, minimal alive URL list**
 
@@ -49,28 +53,53 @@ Sub Trace combines multiple industry‑standard tools into a **single, interacti
 ```
 Targets/
 └── project-name/
-    ├── subs.txt           # All discovered subdomains
-    ├── resolved.txt       # DNS-resolved subdomains
+    ├── subs.txt           # All discovered subdomains (deduped)
+    ├── urls.txt           # Archive URLs from gau
+    ├── cloud.txt          # Cloud bucket URLs (active modes)
+    ├── ports.txt          # Naabu results (mode 4 only)
+    ├── httpx.json         # Raw httpx JSON
     ├── httpx-full.txt     # Full httpx output
-    └── alive.txt          # Clean alive URLs (HTTPS preferred)
+    ├── alive.txt          # Clean alive URLs (HTTPS preferred)
+    └── temp/              # Per-tool raw results + logs
 ```
 
 ---
 
 ## 🛠️ Requirements
 
-Make sure the following tools are installed and available in your `$PATH`:
+Linux (Kali recommended), bash, and the tools below in your `$PATH`. Missing tools are skipped automatically.
 
-* `subfinder`
-* `assetfinder`
-* `findomain`
-* `amass`
-* `dnsx`
-* `httpx`
-* `jq`
-* `curl`
+**Core:** `curl` `jq` `dig`
 
-> 💡 Recommended: Install via **ProjectDiscovery** and Go tooling for best performance.
+**Passive:** `subfinder` `assetfinder` `findomain` `github-subdomains` `amass` `gau`
+
+**Active:** `puredns` `massdns` `alterx` `dnsx` `asnmap` `mapcidr` `ldns-walk` `csprecon` `cloud_enum` `naabu`
+
+**Alive:** `httpx`
+
+**Wordlists:** SecLists (`/usr/share/seclists/Discovery/DNS/`)
+
+```bash
+sudo apt install -y amass getallurls massdns seclists ldnsutils dnsutils jq curl
+go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest
+go install github.com/projectdiscovery/httpx/cmd/httpx@latest
+go install github.com/projectdiscovery/dnsx/cmd/dnsx@latest
+go install github.com/projectdiscovery/alterx/cmd/alterx@latest
+go install github.com/projectdiscovery/asnmap/cmd/asnmap@latest
+go install github.com/projectdiscovery/mapcidr/cmd/mapcidr@latest
+go install github.com/projectdiscovery/naabu/v2/cmd/naabu@latest
+go install github.com/tomnomnom/assetfinder@latest
+go install github.com/gwen001/github-subdomains@latest
+go install github.com/d3mondev/puredns/v2@latest
+go install github.com/edoardottt/csprecon@latest
+uv tool install git+https://github.com/initstring/cloud_enum
+
+# puredns resolvers
+mkdir -p ~/.config/puredns
+curl -o ~/.config/puredns/resolvers.txt https://raw.githubusercontent.com/trickest/resolvers/main/resolvers.txt
+```
+
+> 🔑 **API keys (optional, big yield boost):** free keys for subfinder sources — github, virustotal, alienvault, netlas, domainsproject, urlscan — go in `~/.config/subfinder/provider-config.yaml` (urlscan needs subfinder v2.13+: `subfinder -up`). github-subdomains needs a GitHub token in `~/.config/github-subdomains/tokens.txt`. **Never commit your keys.**
 
 ---
 
@@ -78,7 +107,7 @@ Make sure the following tools are installed and available in your `$PATH`:
 
 ```bash
 git clone https://github.com/Siddiq-Ahmad/anonysubs.git
-cd Sub Traces
+cd anonysubs
 chmod +x subs.sh alive.sh
 ```
 
@@ -92,18 +121,14 @@ chmod +x subs.sh alive.sh
 ./subs.sh
 ```
 
-Choose:
+Choose mode (`1` Passive / `2` Active / `3` Both / `4` Both + Naabu), wordlist size (active modes), then:
 
 * `1` → Scan a single domain
 * `2` → Scan a list of domains from a file
 
-📌 Output is automatically saved under:
+📌 Output is automatically saved under `Targets/<project-name>/`
 
-```
-Targets/<project-name>/
-```
-
----
+Non-interactive: `MODE=1 ./subs.sh` (passive only, no mode question)
 
 ### 2️⃣ Alive Host Detection
 
@@ -113,37 +138,35 @@ Targets/<project-name>/
 
 * Uses `subs.txt` from the selected project
 * Runs httpx with optimized flags
-* Outputs:
-
-  * Full scan results
-  * Clean alive URLs only
+* Outputs full scan results + clean alive URLs only
 
 ---
 
-## 🔐 Why Sub Traces?
+## 🔐 Why Sub Trace?
 
 ✔ Combines **best recon tools** into one flow
+✔ Passive mode sends **zero packets** to the target — safe for strict programs
 ✔ Eliminates duplicate noise
-✔ Keeps results **organized per project**
+✔ Keeps results **organized per project**, with per-tool raw files + logs
 ✔ Prefers **real, exploitable HTTPS targets**
-✔ Beginner‑friendly, yet **professional‑grade**
+✔ Beginner-friendly, yet **professional-grade**
 
 Perfect for:
 
 * Bug bounty reconnaissance
 * Penetration testing engagements
-* Learning real‑world recon workflows
+* Learning real-world recon workflows
 
 ---
 
 ## 📌 Example Workflow
 
 ```bash
-./subs.sh      # Enumerate & resolve subdomains
+./subs.sh      # Enumerate subdomains (pick your mode)
 ./alive.sh     # Find alive targets
 ```
 
-Result → A clean list of alive endpoints ready for
+Result → A clean list of alive endpoints ready for testing.
 
 ---
 
@@ -152,7 +175,7 @@ Result → A clean list of alive endpoints ready for
 **Siddiq Ahmad**
 Student • Independent Security Researcher
 
-> "recon is not a phase — it’s the foundation."
+> "recon is not a phase — it's the foundation."
 
 ---
 
@@ -160,7 +183,7 @@ Student • Independent Security Researcher
 
 This tool is intended **for educational purposes and authorized security testing only**.
 
-❌ Do **NOT** use against systems you do not own or have explicit permission to test.
+❌ Do **NOT** use against systems you do not own or have explicit permission to test. Active modes send DNS traffic at the target and mode 4 port-scans — check your program's rules before picking a mode.
 
 The author takes **no responsibility** for misuse.
 
